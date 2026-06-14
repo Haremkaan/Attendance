@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abuja YSA Lugbe Ward 2 — Attendance Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+  :root {
+    --bg: #0f0c1a; --surface: #1a1528; --card: #221c35; --border: #2e2548;
+    --purple: #6c3fc5; --gold: #d4a843; --gold-lt: #f0c96a; --text: #e8e0f5;
+    --muted: #8b7faa; --success: #4caf7d; --error: #e05c5c; --pending: #e08c30;
+    --radius: 10px; --shadow: 0 4px 24px rgba(0,0,0,0.4);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .app { display: flex; min-height: 100vh; }
+  .sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 24px 0; position: fixed; height: 100vh; z-index: 10; overflow-y: auto; }
+  .sidebar-logo { padding: 0 20px 24px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .sidebar-logo h1 { font-size: 13px; font-weight: 700; color: var(--gold); letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4; }
+  .sidebar-logo p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 20px; cursor: pointer; font-size: 14px; color: var(--muted); border-left: 3px solid transparent; transition: all 0.15s; }
+  .nav-item:hover { color: var(--text); background: rgba(108,63,197,0.1); }
+  .nav-item.active { color: var(--gold); border-left-color: var(--gold); background: rgba(212,168,67,0.08); }
+  .nav-item .icon { font-size: 16px; width: 20px; text-align: center; flex-shrink: 0; }
+  .sidebar-footer { margin-top: auto; padding: 16px 20px; border-top: 1px solid var(--border); }
+  .user-pill { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, var(--purple), var(--gold)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: white; flex-shrink: 0; }
+  .user-pill-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+  .user-pill-role { font-size: 11px; color: var(--gold); text-transform: capitalize; }
+  .main { margin-left: 240px; flex: 1; padding: 32px; }
+  .auth-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
+  .auth-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 40px; width: 100%; max-width: 420px; box-shadow: var(--shadow); }
+  .auth-title { font-size: 22px; font-weight: 700; color: var(--gold); margin-bottom: 4px; }
+  .auth-subtitle { font-size: 13px; color: var(--muted); margin-bottom: 28px; }
+  .form-group { margin-bottom: 16px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.04em; text-transform: uppercase; }
+  input, select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; color: var(--text); font-size: 14px; font-family: inherit; transition: border-color 0.15s; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--purple); }
+  select option { background: var(--card); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 20px; border-radius: var(--radius); border: none; cursor: pointer; font-size: 14px; font-weight: 600; font-family: inherit; transition: all 0.15s; }
+  .btn-primary { background: linear-gradient(135deg, var(--purple), #9a6de8); color: white; }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-gold { background: linear-gradient(135deg, var(--gold), var(--gold-lt)); color: #1a1000; }
+  .btn-gold:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .btn-ghost:hover { border-color: var(--purple); color: var(--text); }
+  .btn-danger { background: rgba(224,92,92,0.15); border: 1px solid rgba(224,92,92,0.3); color: var(--error); }
+  .btn-danger:hover { background: rgba(224,92,92,0.25); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+  .btn-full { width: 100%; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 28px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .stat-value { font-size: 32px; font-weight: 700; line-height: 1; }
+  .stat-label { font-size: 12px; color: var(--muted); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat-purple .stat-value { color: #9a6de8; }
+  .stat-gold .stat-value { color: var(--gold); }
+  .stat-green .stat-value { color: var(--success); }
+  .stat-orange .stat-value { color: var(--pending); }
+  .page-header { margin-bottom: 24px; }
+  .page-title { font-size: 22px; font-weight: 700; }
+  .page-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .table-wrap { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 500px; }
+  thead th { background: var(--surface); padding: 12px 16px; text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); border-bottom: 1px solid var(--border); }
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: rgba(108,63,197,0.06); }
+  tbody td { padding: 12px 16px; color: var(--text); }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .badge-green { background: rgba(76,175,125,0.15); color: var(--success); }
+  .badge-orange { background: rgba(224,140,48,0.15); color: var(--pending); }
+  .badge-purple { background: rgba(108,63,197,0.2); color: #9a6de8; }
+  .alert { padding: 12px 16px; border-radius: var(--radius); font-size: 13px; margin-bottom: 16px; }
+  .alert-error { background: rgba(224,92,92,0.1); border: 1px solid rgba(224,92,92,0.3); color: var(--error); }
+  .alert-success { background: rgba(76,175,125,0.1); border: 1px solid rgba(76,175,125,0.3); color: var(--success); }
+  .alert-info { background: rgba(108,63,197,0.1); border: 1px solid rgba(108,63,197,0.3); color: #9a6de8; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; }
+  .tab { padding: 8px 16px; border-radius: var(--radius); cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); transition: all 0.15s; border: 1px solid transparent; }
+  .tab.active { background: rgba(108,63,197,0.2); color: #9a6de8; border-color: rgba(108,63,197,0.3); }
+  .tab:hover:not(.active) { color: var(--text); }
+  .divider { margin: 8px 0; border: none; border-top: 1px solid var(--border); }
+  .hidden { display: none !important; }
+  .empty-state { text-align: center; padding: 48px; color: var(--muted); font-size: 14px; }
+  .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+  .actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  #toast { position: fixed; bottom: 24px; right: 24px; z-index: 1000; padding: 12px 20px; border-radius: var(--radius); font-size: 14px; font-weight: 600; max-width: 340px; transform: translateY(80px); opacity: 0; transition: all 0.3s; pointer-events: none; }
+  #toast.show { transform: translateY(0); opacity: 1; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 768px) {
+    .sidebar { width: 56px; }
+    .sidebar-logo, .nav-item span:not(.icon), .user-pill-name, .user-pill-role { display: none; }
+    .nav-item { justify-content: center; padding: 12px; }
+    .main { margin-left: 56px; padding: 16px; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+
+<div id="toast"></div>
+
+<!-- AUTH SCREEN -->
+<div id="authScreen" class="auth-screen">
+  <div class="auth-box">
+    <div style="text-align:center;margin-bottom:20px;">
+      <div style="font-size:40px;">⛪</div>
+      <div class="auth-title">Lugbe Ward 2</div>
+      <div class="auth-subtitle">Abuja YSA Attendance Tracking System</div>
+    </div>
+    <div class="tabs" style="justify-content:center">
+      <div class="tab active" onclick="switchAuthTab('login')">Sign In</div>
+      <div class="tab" onclick="switchAuthTab('signup')">Sign Up</div>
+    </div>
+    <div id="loginForm">
+      <div id="loginError"></div>
+      <div class="form-group"><label>Email</label><input type="email" id="loginEmail" placeholder="your@email.com" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <div class="form-group"><label>Password</label><input type="password" id="loginPassword" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <button class="btn btn-primary btn-full" id="loginBtn" onclick="doLogin()">Sign In</button>
+    </div>
+    <div id="signupForm" class="hidden">
+      <div id="signupError"></div>
+      <div class="form-group"><label>Full Name</label><input type="text" id="signupName" placeholder="Your full name"></div>
+      <div class="form-group"><label>Email</label><input type="email" id="signupEmail" placeholder="your@email.com"></div>
+      <div class="form-group"><label>Password</label><input type="password" id="signupPassword" placeholder="Min. 6 characters"></div>
+      <button class="btn btn-gold btn-full" id="signupBtn" onclick="doSignup()">Create Account</button>
+      <p style="font-size:12px;color:var(--muted);margin-top:12px;text-align:center;">A representative will verify your account after signup.</p>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="mainApp" class="app hidden">
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <h1>Lugbe Ward 2<br>YSA</h1>
+      <p>Attendance Tracker</p>
+    </div>
+    <div id="navMember">
+      <div class="nav-item active" onclick="showPage('attendance')" data-page="attendance"><span class="icon">✅</span><span>Mark Attendance</span></div>
+      <div class="nav-item" onclick="showPage('myRecords')" data-page="myRecords"><span class="icon">📋</span><span>My Records</span></div>
+    </div>
+    <div id="navRep" class="hidden">
+      <hr class="divider">
+      <div style="padding:4px 20px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;">Rep Tools</div>
+      <div class="nav-item" onclick="showPage('dashboard')" data-page="dashboard"><span class="icon">📊</span><span>Dashboard</span></div>
+      <div class="nav-item" onclick="showPage('approvals')" data-page="approvals">
+        <span class="icon">🔔</span><span>Approvals</span>
+        <span id="pendingBadge" class="badge badge-orange hidden" style="margin-left:auto;font-size:10px"></span>
+      </div>
+      <div class="nav-item" onclick="showPage('members')" data-page="members"><span class="icon">👥</span><span>Members</span></div>
+    </div>
+    <div class="sidebar-footer">
+      <div class="user-pill">
+        <div class="user-avatar" id="sidebarAvatar">?</div>
+        <div>
+          <div class="user-pill-name" id="sidebarName">—</div>
+          <div class="user-pill-role" id="sidebarRole">member</div>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-full" style="margin-top:10px;font-size:12px" onclick="logout()">Sign Out</button>
+    </div>
+  </nav>
+
+  <main class="main">
+    <!-- Mark Attendance -->
+    <div id="page-attendance" class="hidden">
+      <div class="page-header"><div class="page-title">Mark Attendance</div><div class="page-sub">Record your attendance for an event</div></div>
+      <div id="notVerifiedWarning" class="alert alert-info hidden">⏳ Your account is pending verification. Contact a rep to get verified.</div>
+      <div style="max-width:480px;">
+        <div id="attendanceAlert"></div>
+        <div class="form-group"><label>Event Type</label>
+          <select id="attEventType">
+            <option value="">— Select event —</option>
+            <option>Sunday Service</option>
+            <option>FHE (Family Home Evening)</option>
+            <option>Temple Trip</option>
+            <option>Institute Class</option>
+            <option>Service Activity</option>
+            <option>Social Activity</option>
+            <option>Fireside</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Date</label><input type="date" id="attDate"></div>
+        <div class="form-group"><label>Notes (optional)</label><textarea id="attNotes" placeholder="Any notes..." rows="3"></textarea></div>
+        <button class="btn btn-primary" onclick="submitAttendance()" id="submitAttBtn">Record Attendance</button>
+      </div>
+    </div>
+
+    <!-- My Records -->
+    <div id="page-myRecords" class="hidden">
+      <div class="page-header"><div class="page-title">My Attendance Records</div><div class="page-sub">All your recorded attendance</div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Event Type</th><th>Date</th><th>Notes</th><th>Status</th></tr></thead>
+          <tbody id="myRecordsBody"><tr><td colspan="4"><div class="empty-state"><div class="icon">⏳</div>Loading...</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="page-dashboard" class="hidden">
+      <div class="page-header"><div class="page-title">Dashboard</div><div class="page-sub">Ward attendance overview</div></div>
+      <div class="stats-grid">
+        <div class="stat-card stat-purple"><div class="stat-value" id="statMembers">—</div><div class="stat-label">Total Members</div></div>
+        <div class="stat-card stat-green"><div class="stat-value" id="statVerified">—</div><div class="stat-label">Verified</div></div>
+        <div class="stat-card stat-gold"><div class="stat-value" id="statApproved">—</div><div class="stat-label">Approved Records</div></div>
+        <div class="stat-card stat-orange"><div class="stat-value" id="statPending">—</div><div class="stat-label">Pending</div></div>
+      </div>
+      <div style="margin-bottom:16px"><strong>Attendance by Event</strong></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Event Type</th><th>Approved Records</th></tr></thead>
+          <tbody id="eventBreakdownBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Approvals -->
+    <div id="page-approvals" class="hidden">
+      <div class="page-header"><div class="page-title">Pending Approvals</div><div class="page-sub">Review and approve member attendance</div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Member</th><th>Event</th><th>Date</th><th>Notes</th><th>Actions</th></tr></thead>
+          <tbody id="approvalsBody"><tr><td colspan="5"><div class="empty-state"><div class="icon">🎉</div>No pending approvals.</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Members -->
+    <div id="page-members" class="hidden">
+      <div class="page-header"><div class="page-title">Members</div><div class="page-sub">Manage ward members and roles</div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="membersBody"><tr><td colspan="5"><div class="empty-state"><div class="icon">⏳</div>Loading...</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ============================================================
+// ⚠️  REPLACE THESE WITH YOUR SUPABASE PROJECT VALUES
+// ============================================================
+const SUPABASE_URL  = "https://dkmwvucqijcsagjksybu.supabase.co";      // e.g. https://xyzabc.supabase.co
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRrbXd2dWNxaWpjc2FnamtzeWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzODQ4MzQsImV4cCI6MjA5Njk2MDgzNH0.B7i1pQeX2gZJFGXm6qFT4mOwQnmCftyeQOVleWRUDWg'; // long JWT from Settings → API
+// ============================================================
+
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+let currentUser   = null; // Supabase auth user object
+let currentMember = null; // Row from members table
+
+// ── UTILS ─────────────────────────────────────────────────────
+
+function toast(msg, type = 'success') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = type === 'success' ? '#4caf7d' : type === 'error' ? '#e05c5c' : '#6c3fc5';
+  el.style.color = 'white';
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+function showAlert(id, msg, type = 'error') {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.innerHTML = msg ? `<div class="alert alert-${type}">${msg}</div>` : '';
+}
+
+function fmt(d) {
+  if (!d) return '—';
+  try { return new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); }
+  catch { return d; }
+}
+
+function setLoading(btnId, loading, label) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.disabled = loading;
+  btn.innerHTML = loading ? `<span class="spinner"></span> ${label}` : label;
+}
+
+// ── AUTH TABS ──────────────────────────────────────────────────
+
+function switchAuthTab(tab) {
+  document.querySelectorAll('.auth-box .tab').forEach((t, i) =>
+    t.classList.toggle('active', i === (tab === 'login' ? 0 : 1))
+  );
+  document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+  document.getElementById('signupForm').classList.toggle('hidden', tab !== 'signup');
+}
+
+// ── SIGN UP ────────────────────────────────────────────────────
+
+async function doSignup() {
+  const name     = document.getElementById('signupName').value.trim();
+  const email    = document.getElementById('signupEmail').value.trim();
+  const password = document.getElementById('signupPassword').value;
+
+  if (!name || !email || !password) { showAlert('signupError', 'Please fill in all fields.'); return; }
+  if (password.length < 6) { showAlert('signupError', 'Password must be at least 6 characters.'); return; }
+
+  setLoading('signupBtn', true, 'Creating account...');
+  showAlert('signupError', '');
+
+  const { data, error } = await db.auth.signUp({
+    email, password,
+    options: { data: { name } } // picked up by DB trigger → members table
+  });
+
+  setLoading('signupBtn', false, 'Create Account');
+
+  if (error) { showAlert('signupError', error.message); return; }
+
+  if (data.session) {
+    await loadMemberProfile(data.user);
+  } else {
+    // Email confirmation required (default Supabase setting)
+    showAlert('signupError', '📧 Check your email and click the confirmation link, then sign in.', 'success');
+  }
+}
+
+// ── SIGN IN ────────────────────────────────────────────────────
+
+async function doLogin() {
+  const email    = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+
+  if (!email || !password) { showAlert('loginError', 'Please fill in all fields.'); return; }
+
+  setLoading('loginBtn', true, 'Signing in...');
+  showAlert('loginError', '');
+
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+
+  setLoading('loginBtn', false, 'Sign In');
+
+  if (error) { showAlert('loginError', error.message); return; }
+  await loadMemberProfile(data.user);
+}
+
+// ── LOAD PROFILE ───────────────────────────────────────────────
+
+async function loadMemberProfile(authUser) {
+  currentUser = authUser;
+  const { data: member, error } = await db.from('members').select('*').eq('id', authUser.id).single();
+  if (error || !member) { showAlert('loginError', 'Could not load your profile. Try again.'); return; }
+  currentMember = member;
+  startSession();
+}
+
+// ── SESSION ────────────────────────────────────────────────────
+
+function startSession() {
+  const m = currentMember;
+  document.getElementById('authScreen').classList.add('hidden');
+  document.getElementById('mainApp').classList.remove('hidden');
+  document.getElementById('sidebarName').textContent   = m.name;
+  document.getElementById('sidebarRole').textContent   = m.role;
+  document.getElementById('sidebarAvatar').textContent = m.name.charAt(0).toUpperCase();
+  document.getElementById('navRep').classList.toggle('hidden', m.role !== 'rep');
+
+  if (!m.verified && m.role !== 'rep') {
+    document.getElementById('notVerifiedWarning').classList.remove('hidden');
+    document.getElementById('submitAttBtn').disabled = true;
+  }
+
+  showPage(m.role === 'rep' ? 'dashboard' : 'attendance');
+  if (m.role === 'rep') refreshPendingBadge();
+}
+
+async function logout() {
+  await db.auth.signOut();
+  currentUser = currentMember = null;
+  document.getElementById('authScreen').classList.remove('hidden');
+  document.getElementById('mainApp').classList.add('hidden');
+}
+
+// ── NAVIGATION ─────────────────────────────────────────────────
+
+function showPage(page) {
+  document.querySelectorAll('[id^="page-"]').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.getElementById(`page-${page}`)?.classList.remove('hidden');
+  document.querySelectorAll(`[data-page="${page}"]`).forEach(el => el.classList.add('active'));
+  ({ dashboard: loadDashboard, approvals: loadApprovals, members: loadMembers, myRecords: loadMyRecords })[page]?.();
+}
+
+// ── MARK ATTENDANCE ────────────────────────────────────────────
+
+async function submitAttendance() {
+  const event_type = document.getElementById('attEventType').value;
+  const date       = document.getElementById('attDate').value;
+  const notes      = document.getElementById('attNotes').value.trim();
+
+  if (!event_type || !date) { showAlert('attendanceAlert', 'Please select an event and date.'); return; }
+
+  showAlert('attendanceAlert', '');
+  document.getElementById('submitAttBtn').disabled = true;
+
+  const { error } = await db.from('attendance').insert({
+    member_id: currentUser.id, member_name: currentMember.name,
+    event_type, date, notes, approved: false
+  });
+
+  document.getElementById('submitAttBtn').disabled = false;
+
+  if (error) {
+    showAlert('attendanceAlert', error.code === '23505'
+      ? 'Attendance already recorded for this event on that date.'
+      : error.message);
+    return;
+  }
+
+  showAlert('attendanceAlert', '✅ Attendance recorded! Awaiting rep approval.', 'success');
+  document.getElementById('attEventType').value = '';
+  document.getElementById('attDate').value = '';
+  document.getElementById('attNotes').value = '';
+  if (currentMember.role === 'rep') refreshPendingBadge();
+}
+
+// ── MY RECORDS ─────────────────────────────────────────────────
+
+async function loadMyRecords() {
+  const tbody = document.getElementById('myRecordsBody');
+  const { data, error } = await db.from('attendance').select('*')
+    .eq('member_id', currentUser.id).order('date', { ascending: false });
+
+  if (error) { toast('Failed to load records', 'error'); return; }
+
+  tbody.innerHTML = !data.length
+    ? `<tr><td colspan="4"><div class="empty-state"><div class="icon">📭</div>No records yet.</div></td></tr>`
+    : data.map(r => `<tr>
+        <td>${r.event_type}</td><td>${fmt(r.date)}</td>
+        <td style="color:var(--muted)">${r.notes || '—'}</td>
+        <td>${r.approved ? '<span class="badge badge-green">✓ Approved</span>' : '<span class="badge badge-orange">⏳ Pending</span>'}</td>
+      </tr>`).join('');
+}
+
+// ── DASHBOARD ──────────────────────────────────────────────────
+
+async function loadDashboard() {
+  const [{ data: members }, { data: attendance }] = await Promise.all([
+    db.from('members').select('id, verified'),
+    db.from('attendance').select('event_type, approved')
+  ]);
+
+  const approved = (attendance || []).filter(r => r.approved);
+  const pending  = (attendance || []).filter(r => !r.approved);
+
+  document.getElementById('statMembers').textContent  = (members || []).length;
+  document.getElementById('statVerified').textContent = (members || []).filter(m => m.verified).length;
+  document.getElementById('statApproved').textContent = approved.length;
+  document.getElementById('statPending').textContent  = pending.length;
+
+  const badge = document.getElementById('pendingBadge');
+  pending.length > 0 ? (badge.textContent = pending.length, badge.classList.remove('hidden')) : badge.classList.add('hidden');
+
+  const breakdown = {};
+  approved.forEach(r => { breakdown[r.event_type] = (breakdown[r.event_type] || 0) + 1; });
+  const entries = Object.entries(breakdown).sort((a, b) => b[1] - a[1]);
+
+  document.getElementById('eventBreakdownBody').innerHTML = entries.length
+    ? entries.map(([e, c]) => `<tr><td>${e}</td><td><strong>${c}</strong></td></tr>`).join('')
+    : `<tr><td colspan="2"><div class="empty-state" style="padding:24px"><div class="icon">📊</div>No approved records yet.</div></td></tr>`;
+}
+
+async function refreshPendingBadge() {
+  const { data } = await db.from('attendance').select('id').eq('approved', false);
+  const badge = document.getElementById('pendingBadge');
+  data?.length > 0 ? (badge.textContent = data.length, badge.classList.remove('hidden')) : badge.classList.add('hidden');
+}
+
+// ── APPROVALS ──────────────────────────────────────────────────
+
+async function loadApprovals() {
+  const { data, error } = await db.from('attendance').select('*')
+    .eq('approved', false).order('created_at', { ascending: true });
+
+  if (error) { toast('Failed to load approvals', 'error'); return; }
+
+  document.getElementById('approvalsBody').innerHTML = !data.length
+    ? `<tr><td colspan="5"><div class="empty-state"><div class="icon">🎉</div>All caught up!</div></td></tr>`
+    : data.map(r => `<tr>
+        <td><strong>${r.member_name}</strong></td><td>${r.event_type}</td>
+        <td>${fmt(r.date)}</td><td style="color:var(--muted)">${r.notes || '—'}</td>
+        <td><div class="actions-row">
+          <button class="btn btn-sm btn-gold" onclick="approveRecord(${r.id})">✓ Approve</button>
+          <button class="btn btn-sm btn-danger" onclick="rejectRecord(${r.id})">✗ Remove</button>
+        </div></td>
+      </tr>`).join('');
+}
+
+async function approveRecord(id) {
+  const { error } = await db.from('attendance')
+    .update({ approved: true, approved_by: currentMember.name }).eq('id', id);
+  if (error) { toast(error.message, 'error'); return; }
+  toast('Attendance approved ✓');
+  loadApprovals(); refreshPendingBadge();
+}
+
+async function rejectRecord(id) {
+  if (!confirm('Remove this attendance record?')) return;
+  const { error } = await db.from('attendance').delete().eq('id', id);
+  if (error) { toast(error.message, 'error'); return; }
+  toast('Record removed.');
+  loadApprovals(); refreshPendingBadge();
+}
+
+// ── MEMBERS ────────────────────────────────────────────────────
+
+async function loadMembers() {
+  const { data, error } = await db.from('members').select('*').order('joined_at', { ascending: true });
+  if (error) { toast('Failed to load members', 'error'); return; }
+
+  document.getElementById('membersBody').innerHTML = !data.length
+    ? `<tr><td colspan="5"><div class="empty-state"><div class="icon">👥</div>No members.</div></td></tr>`
+    : data.map(m => `<tr>
+        <td><strong>${m.name}</strong></td>
+        <td style="color:var(--muted);font-size:12px">${m.email}</td>
+        <td><span class="badge ${m.role === 'rep' ? 'badge-purple' : 'badge-green'}">${m.role}</span></td>
+        <td>${m.verified ? '<span class="badge badge-green">✓ Verified</span>' : '<span class="badge badge-orange">Pending</span>'}</td>
+        <td><div class="actions-row">
+          ${!m.verified ? `<button class="btn btn-sm btn-primary" onclick="verifyMember('${m.id}','${m.name}')">Verify</button>` : ''}
+          ${m.id !== currentUser.id
+            ? m.role === 'rep'
+              ? `<button class="btn btn-sm btn-ghost" onclick="setRole('${m.id}','member')">Demote</button>`
+              : `<button class="btn btn-sm btn-ghost" onclick="setRole('${m.id}','rep')">Make Rep</button>`
+            : '<span style="color:var(--muted);font-size:12px">(you)</span>'}
+        </div></td>
+      </tr>`).join('');
+}
+
+async function verifyMember(id, name) {
+  const { error } = await db.from('members').update({ verified: true }).eq('id', id);
+  if (error) { toast(error.message, 'error'); return; }
+  toast(`${name} verified ✓`); loadMembers();
+}
+
+async function setRole(id, role) {
+  const { error } = await db.from('members').update({ role }).eq('id', id);
+  if (error) { toast(error.message, 'error'); return; }
+  toast(`Role updated to ${role}.`); loadMembers();
+}
+
+// ── AUTO SESSION RESTORE ───────────────────────────────────────
+
+db.auth.onAuthStateChange(async (event, session) => {
+  if (event === 'SIGNED_IN' && session && !currentMember) {
+    await loadMemberProfile(session.user);
+  }
+});
+
+(async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (session) await loadMemberProfile(session.user);
+})();
+</script>
+</body>
+</html>
